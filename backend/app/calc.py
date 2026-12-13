@@ -227,6 +227,7 @@ def compute(inp: dict, P: dict) -> dict:
     res = p.v("mat.cable_reserve")
     rnd = p.v("mat.cable_round")
     chase = d["chase"]
+    floor_steps = roundup(corr / p.v("norm.floor_step", default=200)) if floor and corr > 0 else 0   # по полу: за каждые начатые 200 м гофры
 
     def mline(key, name, qty, pkey=None, price=None, unit="шт"):
         pr = p.v(pkey) if pkey else (price or 0)
@@ -247,13 +248,14 @@ def compute(inp: dict, P: dict) -> dict:
         mline("box_cap", "Заглушки для подрозетников", boxes, "mat.box_cap"),
         mline("junction", "Распредкоробки", d["junctions"], "mat.junction"),
         mline("kup_box", "Короб КУП", kup, "mat.kup_box"),
-        mline("sleeve", "Гильзы", roundup(points * p.v("norm.sleeves_per_pt")), "mat.sleeve"),
         mline("corr_pvc", "Гофра ПВХ d=20", pvc, "mat.corr_pvc", unit="м"),
         mline("corr_pnd", "Гофра ПНД d=20", pnd, "mat.corr_pnd", unit="м"),
         mline("corr_clip", "Клипсы для гофры", roundup(pvc * p.v("norm.clips_per_m")), "mat.corr_clip"),
         mline("pad", "Площадки под стяжку", roundup(pvc * p.v("norm.pads_per_m")), "mat.pad"),
         mline("tape", "Нейлоновая монтажная лента (бухт по 100 м)",
               roundup(pnd / p.v("mat.tape_m")) if floor and p.v("mat.tape_m") else 0, "mat.tape", unit="бухт"),
+        mline("ties", "Стяжки кабельные (пачек)", roundup(floor_steps * p.v("norm.ties_per_step", default=2.5)), "mat.ties", unit="пач."),
+        mline("mesh", "Сетка металлическая", floor_steps * p.v("norm.mesh_per_step", default=5), "mat.mesh", unit="м"),
         mline("dowel", "Дюбель-хомуты (пачек)", 0 if chase else (10 if S <= 70 else 15), "mat.dowel", unit="пач."),
         mline("chase_clips", "Клипсы для крепления кабеля в штробе (пачек)", (1 if drops <= 70 else 2) if chase else 0,
               "mat.chase_clips", unit="пач."),
