@@ -278,6 +278,7 @@ async function renderEditor(main, id) {
         <button type="button" class="btn" data-doc="panel">Щит</button>
         <button type="button" class="btn" data-share>Отправить КП</button>
         <button type="button" class="btn" data-contract>Договор</button>
+        <button type="button" class="btn" data-dlall title="КП, смета и щит в PDF + пакет договора, если заполнен — одним архивом">Скачать документы</button>
         <button type="button" class="btn" data-more aria-label="Ещё">⋯</button>
       </div>`;
     bar.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tariff = b.dataset.t; drawResults(); drawBar(); schedule(100); });
@@ -285,6 +286,16 @@ async function renderEditor(main, id) {
     bar.querySelector('[data-share]').onclick = () => shareKp(id, est, flush);
     bar.querySelector('[data-more]').onclick = () => moreMenu();
     bar.querySelector('[data-contract]').onclick = async () => { await flush(); location.hash = `#/calc/${id}/contract`; };
+    bar.querySelector('[data-dlall]').onclick = async (ev) => {
+      const b = ev.currentTarget; b.disabled = true; b.textContent = 'Собираю…';
+      try {
+        await flush();
+        const name = `Документы_${(est.title || id).toString().trim().replace(/[^\wа-яё-]+/gi, '_').slice(0, 40)}.zip`;
+        await saveFile(`/api/estimates/${id}/docs.zip?tariff=${tariff}`, name, false);
+        toast('Архив сохранён в «Загрузки»');
+      } catch (e) { toast(e.message, true); }
+      finally { b.disabled = false; b.textContent = 'Скачать документы'; }
+    };
   }
 
   async function flush() {

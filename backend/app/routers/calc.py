@@ -270,6 +270,28 @@ def doc_pdf(eid: int, kind: str, tariff: str | None = None, _: m.User = Depends(
     return _pdf_response(doc(eid, kind, t, _, db), _doc_name(e, kind, t))
 
 
+@router.get("/estimates/{eid}/docs.zip")
+def docs_zip(eid: int, tariff: str | None = None, _: m.User = Depends(director), db: Session = Depends(get_db)):
+    """Все документы расчёта одним архивом: КП, смета и щит (PDF) по тарифу + пакет договора, если он заполнен."""
+    from urllib.parse import quote
+    from .. import contract
+    from .contracts import _files
+    e = _get(db, eid)
+    t = tariff if tariff in calc.TARIFFS else e.tariff
+    res = _result(e)
+    when = e.updated_at.date() if e.updated_at else date.today()
+    files = {_doc_name(e, "kp", t): pdf.single_page(calc_html.kp_html(res, when)),
+             _doc_name(e, "smeta", t): pdf.single_page(calc_html.smeta_html(res, t, when)),
+             _doc_name(e, "panel", t): pdf.single_page(calc_html.panel_html(res, t))}
+    if e.contract:
+        files.update({f"Договор/{n}": c for n, c in _files(e, db).items()})
+    title = re.sub(r"[^\wА-Яа-яЁё\- ]+", "", e.title or "").strip().replace(" ", "_")[:40] or str(e.id)
+    name = f"Документы_{title}.zip"
+    ascii_name = re.sub(r"[^A-Za-z0-9._-]+", "_", name)
+    return Response(contract.zip_files(files), media_type="application/zip",
+                    headers={"Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"})
+
+
 @router.get("/estimates/{eid}/doc/{kind}", response_class=HTMLResponse)
 def doc(eid: int, kind: str, tariff: str | None = None, _: m.User = Depends(director), db: Session = Depends(get_db)):
     e = _get(db, eid)
