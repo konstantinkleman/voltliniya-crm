@@ -473,7 +473,8 @@ async function authFetch(url, opts = {}) {
 async function saveFile(url, name, share = false) {
   const blob = await (await authFetch(url)).blob();
   const file = new File([blob], name, { type: blob.type });
-  if (share && navigator.canShare && navigator.canShare({ files: [file] })) {
+  // «Поделиться» — только на телефоне/планшете; на компьютере файл всегда скачивается в «Загрузки»
+  if (share && matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a');
