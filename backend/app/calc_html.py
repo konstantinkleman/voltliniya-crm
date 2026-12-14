@@ -113,7 +113,7 @@ def kp_html(res: dict, when: date | None = None, public: bool = False, pdf_url: 
         rec = ' rec' if t["recommended"] else ''
         badge = '<span class="badge">рекомендуем</span>' if t["recommended"] else ''
         tcards.append(f'<div class="t{rec}">{badge}<h3>{t["name"]}</h3><div class="price">{money(t["price"], True)} ₽</div>'
-                      f'<div class="sub">работы + материалы</div><div class="sub">работы {money(t["works"], True)} ₽<br>материалы {money(t["materials"], True)} ₽</div>'
+                      f'<div class="sub">работы + материалы</div><div class="sub">работы {money(t["works"], True)} ₽<br>материалы {money(t["materials"], True)} ₽' + (f'<br>чистовая и условия тарифа {money(t["extra"], True)} ₽' if t.get("extra", 0) >= 0.5 else '') + '</div>'
                       f'<div class="m2">{money(t["per_m2"])} ₽/м²</div></div>')
     rec_i = [i for i, t in enumerate(k["tariffs"]) if t["recommended"]]
     head = "".join(f'<th class="{"rec" if i in rec_i else ""}">{escape(t["name"])}</th>' for i, t in enumerate(k["tariffs"]))

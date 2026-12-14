@@ -340,7 +340,9 @@ def kp_numbers(res: dict, S: float) -> dict:
         price = smeta_price(sm)
         ms = next(x for x in sm["sections"] if x["title"].endswith("Материалы"))
         mats = round(sum(_ls(ln) for ln in ms["lines"] + ms.get("panel", []) if ln["qty"] > 0), 2)
-        out[t] = {"price": price, "works": round(price - mats, 2), "materials": mats, "per_m2": xround(price / S) if S else 0}
+        ws = sm["sections"][0]   # «1. Работы» — как в смете
+        works = round(sum(_ls(ln) for ln in ws["lines"] if ln["qty"] > 0), 2)
+        out[t] = {"price": price, "works": works, "materials": mats, "extra": round(price - mats - works, 2), "per_m2": xround(price / S) if S else 0}
     return out
 
 
