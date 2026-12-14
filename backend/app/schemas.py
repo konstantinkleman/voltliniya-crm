@@ -184,6 +184,13 @@ class LeadConvert(BaseModel):
     crew_id: int | None = None
     start_date: Date | None = None
     contract_number: str | None = None
+    # автозаполнение из договора по расчёту: пусто — берётся из заявки
+    client_name: str | None = None
+    phone: str | None = None
+    address: str | None = None
+    area_m2: Decimal | None = None
+    end_date: Date | None = None
+    estimate_id: int | None = None      # расчёт с договором: его пакет сохраняется в документы, если ещё не сохранён
 
 
 # ---------- objects ----------

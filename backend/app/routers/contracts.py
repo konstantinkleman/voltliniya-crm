@@ -166,14 +166,33 @@ def _doc_kind(name: str) -> str:
     return "appendix"
 
 
-@router.post("/estimates/{eid}/contract/to-lead")
-def contract_to_lead(eid: int, user: m.User = Depends(director), db: Session = Depends(get_db)):
-    """Сохранить пакет в документы заявки (прежний пакет этого расчёта заменяется)."""
-    e = _get(db, eid)
-    if not e.lead_id:
-        raise HTTPException(400, "Расчёт не привязан к заявке")
+def package_mark(eid: int) -> str:
+    return f" · расчёт {eid}"
+
+
+def has_package(db: Session, e: m.Estimate) -> bool:
+    """Пакет договора этого расчёта уже лежит в документах заявки (или переехал с ней в объект)."""
+    return bool(e.lead_id and db.scalar(select(m.Document.id).where(
+        m.Document.lead_id == e.lead_id, m.Document.title.like(f"%{package_mark(e.id)}")).limit(1)))
+
+
+def contract_info(db: Session, e: m.Estimate) -> dict:
+    """Данные для объекта из договора по расчёту: заказчик, адрес, номер, даты, суммы Приложения 1."""
+    data = _data(e)
+    N = contract.numbers(_res(e), e.tariff, data.get("materials", "executor"))
+    client = (data.get("fio") if data.get("kind") == "person" else data.get("org_name")) or ""
+    phone = (data.get("phone") if data.get("kind") == "person" else data.get("org_phone")) or ""
+    return {"estimate_id": e.id, "title": e.title, "saved": bool(e.contract), "package": has_package(db, e),
+            "number": data.get("number") or "", "date": data.get("date") or None, "end": data.get("end") or None,
+            "client_name": client.strip(), "phone": phone.strip(), "address": (data.get("address") or "").strip(),
+            "area_m2": _res(e)["inputs"]["area"] or None,
+            "tariff_key": e.tariff, "tariff": N["tariff_name"], "works_sum": N["works_sum"], "materials_client_sum": N["mat_sum"]}
+
+
+def save_package(db: Session, e: m.Estimate, user: m.User) -> int:
+    """Пакет договора → документы заявки; прежний пакет этого расчёта заменяется. Без commit."""
     files = _files(e, db)
-    mark = f" · расчёт {e.id}"
+    mark = package_mark(e.id)
     for d in db.scalars(select(m.Document).where(m.Document.lead_id == e.lead_id, m.Document.title.like(f"%{mark}"))).all():
         try:
             os.remove(d.path)
@@ -192,8 +211,18 @@ def contract_to_lead(eid: int, user: m.User = Depends(director), db: Session = D
                           path=path, mime=MIME.get(os.path.splitext(name)[1]), size=len(content), user_id=user.id))
     db.add(m.LeadActivity(lead_id=e.lead_id, kind="note", user_id=user.id,
                           text=f"Сформирован договор № {num} ({calc.TARIFF_NAMES[e.tariff]}) — {len(files)} файлов в документах"))
+    return len(files)
+
+
+@router.post("/estimates/{eid}/contract/to-lead")
+def contract_to_lead(eid: int, user: m.User = Depends(director), db: Session = Depends(get_db)):
+    """Сохранить пакет в документы заявки (прежний пакет этого расчёта заменяется)."""
+    e = _get(db, eid)
+    if not e.lead_id:
+        raise HTTPException(400, "Расчёт не привязан к заявке")
+    count = save_package(db, e, user)
     db.commit()
-    return {"ok": True, "count": len(files)}
+    return {"ok": True, "count": count}
 
 
 @router.post("/contract/recognize")

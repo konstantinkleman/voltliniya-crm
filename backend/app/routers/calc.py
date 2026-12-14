@@ -327,6 +327,52 @@ def to_lead(eid: int, user: m.User = Depends(director), db: Session = Depends(ge
     return {"ok": True, "offer_sum": price, "tariff": lead.tariff, "stage": lead.stage}
 
 
+def kp_mark(eid: int) -> str:
+    return f" · КП расчёта {eid}"
+
+
+def offer_info(e: m.Estimate) -> dict:
+    """Данные КП для заявки: сумма и тариф выбранного в расчёте тарифа, площадь."""
+    res = _result(e)
+    return {"estimate_id": e.id, "title": e.title, "shared": bool(e.share_token), "tariff_key": e.tariff,
+            "tariff": calc.TARIFF_NAMES[e.tariff], "offer_sum": res["kp"][e.tariff]["price"],
+            "area_m2": res["inputs"]["area"] or None}
+
+
+def save_kp_doc(db: Session, e: m.Estimate, user: m.User) -> None:
+    """КП расчёта (PDF) → документы заявки; прежний PDF этого расчёта заменяется. Без commit."""
+    import os
+    import uuid
+    from ..config import settings
+    mark = kp_mark(e.id)
+    for d in db.scalars(select(m.Document).where(m.Document.lead_id == e.lead_id, m.Document.title.like(f"%{mark}"))).all():
+        try:
+            os.remove(d.path)
+        except OSError:
+            pass
+        db.delete(d)
+    data = pdf.single_page(calc_html.kp_html(_result(e), e.updated_at.date() if e.updated_at else date.today()))
+    name = _doc_name(e, "kp", e.tariff)
+    folder = os.path.join(settings.UPLOAD_DIR, f"leads/{e.lead_id}")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f"{uuid.uuid4().hex[:8]}_{re.sub(r'[^\w.\-]+', '_', name)}")
+    with open(path, "wb") as f:
+        f.write(data)
+    db.add(m.Document(lead_id=e.lead_id, kind="offer", title=(f"КП «{e.title or 'Расчёт'}»" + mark)[:300], filename=name,
+                      path=path, mime="application/pdf", size=len(data), user_id=user.id))
+
+
+@router.post("/estimates/{eid}/kp-doc")
+def kp_doc_to_lead(eid: int, user: m.User = Depends(director), db: Session = Depends(get_db)):
+    """Приложить КП расчёта (PDF) к документам заявки."""
+    e = _get(db, eid)
+    if not e.lead_id:
+        raise HTTPException(400, "Расчёт не привязан к заявке")
+    save_kp_doc(db, e, user)
+    db.commit()
+    return {"ok": True}
+
+
 @router.get("/public/kp/{token}", response_class=HTMLResponse)
 def public_kp(token: str, db: Session = Depends(get_db)):
     if not token or len(token) < 16:

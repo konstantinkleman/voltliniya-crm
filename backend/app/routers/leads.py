@@ -108,6 +108,26 @@ def add_activity(lid: int, data: ActivityCreate, user: m.User = Depends(director
     return _detail(lead)
 
 
+def _estimates(db: Session, lid: int) -> list[m.Estimate]:
+    return db.scalars(select(m.Estimate).where(m.Estimate.lead_id == lid)
+                      .order_by(m.Estimate.updated_at.desc(), m.Estimate.id.desc())).all()
+
+
+@router.get("/{lid}/autofill")
+def autofill(lid: int, _: m.User = Depends(director), db: Session = Depends(get_db)):
+    """Что подставить из расчётов заявки: КП (для «Смета отправлена») и договор (для создания объекта).
+    КП — расчёт, по которому отправлена ссылка, иначе последний; договор — расчёт с заполненным договором, иначе КП."""
+    from .calc import offer_info
+    from .contracts import contract_info
+    _get(db, lid)
+    ests = _estimates(db, lid)
+    if not ests:
+        return {"offer": None, "contract": None}
+    kp = next((e for e in ests if e.share_token), ests[0])
+    con = next((e for e in ests if e.contract), kp)
+    return {"offer": offer_info(kp), "contract": contract_info(db, con)}
+
+
 @router.post("/{lid}/convert", response_model=ObjectOut)
 def convert(lid: int, data: LeadConvert, user: m.User = Depends(director), db: Session = Depends(get_db)):
     """Договор подписан: заявка превращается в объект, документы переезжают."""
@@ -117,12 +137,24 @@ def convert(lid: int, data: LeadConvert, user: m.User = Depends(director), db: S
     from .objects import _crew_for
     foreman_id = data.foreman_id
     crew_id = _crew_for(db, foreman_id, data.crew_id)
+    est = None
+    if data.estimate_id:
+        est = db.get(m.Estimate, data.estimate_id)
+        if not est or est.lead_id != lead.id:
+            raise HTTPException(400, "Расчёт не относится к этой заявке")
     obj = m.WorkObject(
-        client_name=lead.name, phone=lead.phone, address=lead.address, area_m2=lead.area_m2,
+        client_name=(data.client_name or "").strip() or lead.name, phone=(data.phone or "").strip() or lead.phone,
+        address=(data.address or "").strip() or lead.address, area_m2=data.area_m2 or lead.area_m2,
         tariff=data.tariff or lead.tariff, source=lead.source, foreman_id=foreman_id, crew_id=crew_id, salary_foreman_id=foreman_id,
-        start_date=data.start_date, works_sum=data.works_sum, materials_client_sum=data.materials_client_sum,
+        start_date=data.start_date, end_date=data.end_date, works_sum=data.works_sum, materials_client_sum=data.materials_client_sum,
         contract_number=data.contract_number, note=lead.note,
     )
+    if est and est.contract:
+        from .contracts import has_package, save_package
+        if not has_package(db, est):
+            save_package(db, est, user)
+            db.flush()
+            db.refresh(lead)
     db.add(obj)
     db.flush()
     from .objects import sync_primary_crew

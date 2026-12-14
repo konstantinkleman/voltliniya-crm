@@ -88,12 +88,19 @@ async function openLead(id) {
   docsBlock(d.querySelector('#lead-docs'), l.documents, { lead_id: l.id }, () => openLead(id), open ? 'Прикрепите КП на этапе «Смета отправлена», договор — при подписании.' : '');
   d.querySelector('[data-next]')?.addEventListener('click', async () => {
     if (next === 'offer_sent') {
-      return formModal({ title: 'Смета отправлена', submit: 'Отметить',
-        fields: [{ name: 'offer_sum', label: 'Сумма КП, ₽', type: 'number', required: true, value: l.offer_sum || '' }, { name: 'tariff', label: 'Тариф', type: 'select', options: opt(Object.fromEntries(D.tariffs.map(t => [t, t]))), value: l.tariff || 'Стандарт' }, { name: 'file', label: 'Файл КП (можно позже)', type: 'file' }],
+      const kp = (await api.get(`/api/leads/${id}/autofill`).catch(() => ({}))).offer;
+      const fields = [{ name: 'offer_sum', label: 'Сумма КП, ₽', type: 'number', required: true, value: kp ? kp.offer_sum : (l.offer_sum || '') },
+        { name: 'tariff', label: 'Тариф', type: 'select', options: opt(Object.fromEntries(D.tariffs.map(t => [t, t]))), value: kp ? kp.tariff : (l.tariff || 'Стандарт') },
+        { name: 'area_m2', label: 'Площадь, м²', type: 'number', step: '0.1', value: (kp && kp.area_m2) || l.area_m2 || '' }];
+      if (kp) fields.push({ name: 'attach', label: 'КП в документы заявки', type: 'select', value: 'yes', options: [{ value: 'yes', label: `Приложить PDF из расчёта «${kp.title || 'Расчёт'}»` }, { value: 'no', label: 'Не прикладывать' }] });
+      fields.push({ name: 'file', label: kp ? 'Или свой файл КП' : 'Файл КП (можно позже)', type: 'file' });
+      return formModal({ title: 'Смета отправлена', submit: 'Отметить', fields,
+        intro: kp ? `Заполнено из расчёта «${esc(kp.title || 'Расчёт')}»${kp.shared ? ' (по нему отправлена ссылка на КП)' : ''}: тариф и сумма КП как у клиента.` : 'Расчётов по заявке нет — заполните вручную.',
         onSubmit: async (v) => {
-          await api.patch('/api/leads/' + id, { offer_sum: v.offer_sum, tariff: v.tariff });
+          await api.patch('/api/leads/' + id, { offer_sum: v.offer_sum, tariff: v.tariff, ...(v.area_m2 ? { area_m2: v.area_m2 } : {}) });
           if (v.file) await uploadDoc(v.file, { lead_id: id, kind: 'offer', title: 'КП «' + v.tariff + '»' });
-          await api.post(`/api/leads/${id}/stage`, { stage: 'offer_sent', comment: fmt(v.offer_sum) });
+          else if (kp && v.attach === 'yes') await api.post(`/api/estimates/${kp.estimate_id}/kp-doc`, {});
+          await api.post(`/api/leads/${id}/stage`, { stage: 'offer_sent', comment: fmt(v.offer_sum) + ' · ' + v.tariff });
           toast('Отмечено'); refresh(id);
         } });
     }
@@ -116,22 +123,32 @@ async function openLead(id) {
     ],
     onSubmit: async (v) => { await api.patch('/api/leads/' + id, v); toast('Сохранено'); refresh(id); } });
   d.querySelector('[data-convert]')?.addEventListener('click', async () => {
-    const [foremen, crews] = await Promise.all([api.get('/api/foremen'), api.get('/api/crews')]);
-    const m = formModal({ title: 'Договор подписан', submit: 'Создать объект',
-      intro: 'Заявка станет объектом, документы переедут в него. Суммы — из Приложения 1.',
+    const [foremen, crews, af] = await Promise.all([api.get('/api/foremen'), api.get('/api/crews'), api.get(`/api/leads/${id}/autofill`).catch(() => ({}))]);
+    const c = af.contract || null, saved = c && c.saved;
+    const pick = (a, b) => (a !== null && a !== undefined && a !== '') ? a : b;
+    const intro = !c ? 'Заявка станет объектом, документы переедут в него. Расчётов нет — суммы впишите из Приложения 1.'
+      : saved ? `Заполнено из договора по расчёту «${esc(c.title || 'Расчёт')}»: заказчик, адрес, номер, сроки и суммы Приложения 1.${c.package ? '' : ' Пакет договора сохранится в документы объекта.'}`
+      : `Договор по расчёту «${esc(c.title || 'Расчёт')}» ещё не заполнен — суммы и тариф взяты из КП, номер и заказчика проверьте.`;
+    const m = formModal({ title: 'Договор подписан', submit: 'Создать объект', intro,
       fields: [
-        { name: 'works_sum', label: 'Работы по смете, ₽', type: 'number', required: true, value: l.offer_sum ? '' : '' },
-        { name: 'materials_client_sum', label: 'Материалы для клиента по смете, ₽', type: 'number', value: 0 },
-        { name: 'tariff', label: 'Тариф', type: 'select', options: opt(Object.fromEntries(D.tariffs.map(t => [t, t]))), value: l.tariff || 'Стандарт' },
+        { name: 'client_name', label: 'Заказчик', value: pick(c && c.client_name, l.name) },
+        { name: 'phone', label: 'Телефон', type: 'tel', value: pick(c && c.phone, l.phone || '') },
+        { name: 'address', label: 'Адрес объекта', value: pick(c && c.address, l.address || '') },
+        { name: 'area_m2', label: 'Площадь, м²', type: 'number', step: '0.1', value: pick(c && c.area_m2, l.area_m2 || '') },
+        { name: 'works_sum', label: 'Работы по смете, ₽', type: 'number', required: true, value: c ? c.works_sum : '' },
+        { name: 'materials_client_sum', label: 'Материалы для клиента по смете, ₽', type: 'number', value: c ? c.materials_client_sum : 0 },
+        { name: 'tariff', label: 'Тариф', type: 'select', options: opt(Object.fromEntries(D.tariffs.map(t => [t, t]))), value: pick(c && c.tariff, l.tariff || 'Стандарт') },
         { name: 'foreman_id', label: 'Прораб', type: 'select', options: [{ value: '', label: '— назначить позже —' }, ...foremen.map(f => ({ value: f.id, label: f.name }))] },
         crewField(crews),
-        { name: 'start_date', label: 'Дата старта', type: 'date', value: today() },
-        { name: 'contract_number', label: 'Номер договора' },
-        { name: 'file', label: 'Файл договора (можно позже)', type: 'file' },
+        { name: 'start_date', label: 'Дата старта', type: 'date', value: (saved && c.date) || today() },
+        { name: 'end_date', label: 'Срок окончания работ', type: 'date', value: (saved && c.end) || '' },
+        { name: 'contract_number', label: 'Номер договора', value: (saved && c.number) || '' },
+        { name: 'file', label: saved ? 'Свой файл договора (если не из CRM)' : 'Файл договора (можно позже)', type: 'file' },
       ],
       onSubmit: async (v) => {
         if (v.file) await uploadDoc(v.file, { lead_id: id, kind: 'contract', title: 'Договор' + (v.contract_number ? ' № ' + v.contract_number : '') });
         v.foreman_id = v.foreman_id ? Number(v.foreman_id) : null; v.crew_id = v.crew_id ? Number(v.crew_id) : null;
+        if (saved && !v.file) v.estimate_id = c.estimate_id;
         delete v.file;
         const o = await api.post(`/api/leads/${id}/convert`, v);
         toast('Объект создан'); closeDrawer(); location.hash = '#/objects/' + o.id;
