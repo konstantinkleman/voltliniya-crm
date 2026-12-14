@@ -104,7 +104,7 @@ async function renderEditor(main, id) {
         </div>
       </section>
       <section class="cs"><h3>Точки</h3>
-        <div class="tbl">${POINTS.map(([k, l]) => numRow(k, l)).join('')}${numRow('junctions', 'Распредкоробки', { hint: '0 — распайка в подрозетниках' })}</div>
+        <div class="tbl">${POINTS.map(([k, l]) => numRow(k, l)).join('')}${numRow('junctions', 'Распредкоробки', { hint: '0 — распайка в подрозетниках' })}${numRow('led_zones', 'Зоны подсветки', { hint: 'кабель КГВВнг 2×1,5 на каждую зону' })}</div>
       </section>
       <section class="cs"><h3>Помещения <span class="mute small" data-rooms-count></span></h3>
         <p class="small mute" style="margin:0 0 8px">По помещениям считаются линии света, розеток, тёплые полы, кондиционеры, санузлы и подписи в щите.</p>
@@ -261,7 +261,7 @@ async function renderEditor(main, id) {
       <details class="card pad" style="margin-top:12px"><summary><b>Объёмы</b> <span class="small mute">${num(v.points)} точек · кабель ${num(v.cable_power)} м</span></summary>
         <dl class="dl2" style="margin-top:8px">
           <dt>Кабель 3×1,5</dt><dd>${num(v.cable15, 1)} м</dd><dt>Кабель 3×2,5</dt><dd>${num(v.cable25, 1)} м</dd>
-          ${v.cable54 ? `<dt>Кабель 5×4</dt><dd>${num(v.cable54, 1)} м</dd>` : ''}${v.cable36 ? `<dt>Кабель 3×6</dt><dd>${num(v.cable36, 1)} м</dd>` : ''}
+          ${v.cable54 ? `<dt>Кабель 5×4</dt><dd>${num(v.cable54, 1)} м</dd>` : ''}${v.cable36 ? `<dt>Кабель 3×6</dt><dd>${num(v.cable36, 1)} м</dd>` : ''}${v.cable_led ? `<dt>Подсветка 2×1,5</dt><dd>${num(v.cable_led, 1)} м</dd>` : ''}
           <dt>Спуски</dt><dd>${num(v.drops, 1)} м</dd><dt>В гофре</dt><dd>${num(v.in_corr, 1)} м</dd>
           <dt>Подрозетников</dt><dd>${num(v.boxes)}</dd><dt>Витая пара</dt><dd>${num(v.twisted)} м</dd>
           <dt>Помещений / розеточных линий</dt><dd>${num(v.rooms_total)} / ${num(v.sock_lines)}</dd>

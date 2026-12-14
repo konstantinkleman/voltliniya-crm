@@ -74,7 +74,7 @@ def default_inputs(P: dict | None = None) -> dict:
     p = Params(P or {})
     return {
         "object": "", "area": p.v("general.area", default=60) or 60,
-        "sockets": 0, "lv": 0, "switches": 0, "lights": 0, "out220": 0, "junctions": 0,
+        "sockets": 0, "lv": 0, "switches": 0, "lights": 0, "out220": 0, "junctions": 0, "led_zones": 0,
         "cust_cable25": 0, "draw15": 0, "draw25": 0, "windows": 0,
         "chase": True, "route": "ceiling", "discount": False,
         "phase": "3", "main_a": 32, "brand": p.t("general.brand", "ABB") or "ABB", "case_type": "flush",
@@ -91,7 +91,7 @@ def normalize(inp: dict, P: dict) -> dict:
     d = default_inputs(P)
     d.update({k: v for k, v in (inp or {}).items() if v is not None or k in ("kup", "hob_len", "flow_len")})
     p = Params(P)
-    for k in ("area", "sockets", "lv", "switches", "lights", "out220", "junctions", "cust_cable25", "draw15", "draw25",
+    for k in ("area", "sockets", "lv", "switches", "lights", "out220", "junctions", "led_zones", "cust_cable25", "draw15", "draw25",
               "windows", "main_a"):
         d[k] = num(d.get(k))
     for k in ("chase", "discount", "oven", "hob", "dishwasher", "washer", "dryer", "apron", "fridge", "flow", "boiler",
@@ -178,7 +178,8 @@ def compute(inp: dict, P: dict) -> dict:
     c36 = (d["hob_len"] if (d["hob"] and not ph3) else 0) + (d["flow_len"] if flow_mode == "однофазный" else 0)
     power = c15 + c25 + c54 + c36
     drops = power * p.v("norm.drop_share")
-    corr = power - drops
+    led = d["led_zones"] * p.v("norm.led_per_zone", default=7.2)   # подсветка: КГВВнг 2×1,5, в гофре
+    corr = power - drops + led
     floor = d["route"] == "floor"
     pvc = min(corr, p.v("mat.pvc_floor_max")) if floor else corr
     pnd = corr - pvc
@@ -187,7 +188,7 @@ def compute(inp: dict, P: dict) -> dict:
     pugv4 = kup * p.v("norm.pugv4_per_kup")
     boxes = d["sockets"] + d["lv"] + d["switches"] + tp
 
-    volumes = {"points": points, "cable15": c15, "cable25": c25, "cable54": c54, "cable36": c36, "cable_power": power,
+    volumes = {"points": points, "cable15": c15, "cable25": c25, "cable54": c54, "cable36": c36, "cable_led": led, "cable_power": power,
                "drops": drops, "in_corr": corr, "corr_pvc": pvc, "corr_pnd": pnd, "twisted": twisted, "pugv6": pugv6,
                "pugv4": pugv4, "boxes": boxes, "rooms_total": rooms_total, "sock_lines": len(sock_rooms), "su": su,
                "kup": kup, "ac": ac, "tp": tp, "flow_mode": flow_mode,
@@ -241,6 +242,7 @@ def compute(inp: dict, P: dict) -> dict:
         mline("vvg25_cust", "ВВГнг-LS 3×2,5 — материал Заказчика", d["cust_cable25"], price=0, unit="м"),
         mline("vvg54", "ВВГнг-LS 5×4 (плита / проточник)", c54, "mat.vvg54", unit="м"),
         mline("vvg36", "ВВГнг-LS 3×6 (плита / проточник)", c36, "mat.vvg36", unit="м"),
+        mline("kgvvg15", "КГВВнг 2×1,5 — подсветка (с запасом)", ceiling(led * (1 + res), rnd) if led else 0, "mat.kgvvg15", unit="м"),
         mline("pugv6", "ПУгВ 1×6", pugv6, "mat.pugv6", unit="м"),
         mline("pugv4", "ПУгВ 1×4", pugv4, "mat.pugv4", unit="м"),
         mline("twisted", "Витая пара", twisted, "mat.twisted", unit="м"),

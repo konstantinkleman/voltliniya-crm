@@ -11,7 +11,7 @@ from .stock import all_balances
 
 # какие колонки строки можно привязать к позиции склада: (колонка значения, поле привязки)
 PRICE_KEYS_V1 = {"mat.vvg15", "mat.vvg25", "mat.vvg54", "mat.vvg36", "mat.pugv6", "mat.pugv4", "mat.twisted", "mat.box",
-                 "mat.box_cap", "mat.junction", "mat.kup_box", "mat.sleeve", "mat.corr_pvc", "mat.corr_pnd", "mat.tape", "mat.ties", "mat.mesh",
+                 "mat.box_cap", "mat.junction", "mat.kup_box", "mat.sleeve", "mat.corr_pvc", "mat.corr_pnd", "mat.tape", "mat.ties", "mat.mesh", "mat.kgvvg15",
                  "mat.wago", "mat.chase_clips", "mat.corr_clip", "mat.pad", "mat.dowel", "panel.relay_price", "panel.busbar"}
 
 

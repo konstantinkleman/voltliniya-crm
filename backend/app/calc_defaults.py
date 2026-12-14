@@ -135,4 +135,6 @@ DEFAULTS = [
     ('norm.floor_step', 'norms', 'Прокладка по полу: шаг метража гофры для стяжек и сетки', 'м', 200, None, None, 'За каждые начатые 200 м', None),
     ('norm.ties_per_step', 'norms', 'Стяжки на шаг по полу', 'пачка', 2.5, None, None, None, None),
     ('norm.mesh_per_step', 'norms', 'Сетка на шаг по полу', 'м', 5, None, None, None, None),
+    ('mat.kgvvg15', 'materials', 'КГВВнг 2×1,5 — подсветка', '₽/м', 80, None, None, 'Цена со склада', None),
+    ('norm.led_per_zone', 'norms', 'Подсветка: кабель КГВВнг 2×1,5 на одну зону', 'м/зона', 7.2, None, None, 'Прокладка в гофре, считается в работах и гофре', None),
 ]
